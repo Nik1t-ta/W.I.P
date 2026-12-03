@@ -1,137 +1,417 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Whatever the hell says is this...</title>
-    <style>
-        body { font-family: Arial, sans-serif; background-color: #f4f4f9; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-        #chat-container {
-            width: 440px;
-            height: 650px;
-            background: white;
-            border-radius: 8px;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-        #chat-box { flex: 1; padding: 15px; overflow-y: auto; border-bottom: 1px solid #eee; }
-        .message {
-            margin-bottom: 10px;
-            padding: 8px 12px;
-            border-radius: 15px;
-            max-width: 75%;
-            word-wrap: break-word;
-        }
-        .user { background-color: #007bff; color: white; align-self: flex-end; margin-left: auto; }
-        .bot { background-color: #e9ecef; color: #333; align-self: flex-start; }
-        #input-area { display: flex; padding: 10px; }
-        #user-input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 4px; outline: none; }
-        #send-btn {
-            padding: 10px 15px;
-            background: #28a745;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            margin-left: 5px;
-            cursor: pointer;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dictionary AI</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    font-family: Arial, sans-serif;
+    background: #111318;
+    color: #eee;
+    display: flex;
+    justify-content: center;
+    padding: 20px;
+}
+#chat-container {
+    width: 480px;
+    max-width: 100%;
+    height: 700px;
+    background: #1b1e25;
+    border: 1px solid #30343d;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+#header {
+    padding: 15px;
+    border-bottom: 1px solid #30343d;
+}
+#header h3 { margin: 0 0 6px; }
+#stats { color: #9299a8; font-size: 12px; }
+#chat-box {
+    flex: 1;
+    padding: 15px;
+    overflow-y: auto;
+}
+.message {
+    margin-bottom: 12px;
+    padding: 10px 13px;
+    border-radius: 12px;
+    max-width: 85%;
+    overflow-wrap: anywhere;
+}
+.user {
+    background: #285caa;
+    color: white;
+    margin-left: auto;
+}
+.bot {
+    background: #30343d;
+    color: #eee;
+}
+#input-area {
+    display: flex;
+    padding: 12px;
+    gap: 8px;
+    border-top: 1px solid #30343d;
+}
+#user-input {
+    flex: 1;
+    min-width: 0;
+    padding: 12px;
+    background: #252933;
+    border: 1px solid #414754;
+    border-radius: 7px;
+    color: white;
+    outline: none;
+}
+button {
+    padding: 10px 15px;
+    background: #3275d1;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+}
+button:disabled, input:disabled { opacity: 0.5; }
+#controls {
+    padding: 0 12px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+#clear-btn {
+    background: #414650;
+    font-size: 11px;
+}
+</style>
 </head>
 <body>
-    <div id="chat-container">
-        <div id="chat-box">
-            <div class="message bot" id="status-msg">Connecting to dictionary.txt...</div>
-        </div>
-        <div id="input-area">
-            <input type="text" id="user-input" placeholder="Type a message..." disabled>
-            <button id="send-btn" disabled>Send</button>
+
+<div id="chat-container">
+    <div id="header">
+        <h3>Dictionary AI</h3>
+        <div id="stats">Loading dictionary...</div>
+    </div>
+
+    <div id="chat-box">
+        <div class="message bot" id="status-msg">
+            Connecting to dictionary.txt...
         </div>
     </div>
-    <script>
-        let dictionary = [];
-        let wordSet = new Set();
-        const userInput = document.getElementById('user-input');
-        const sendBtn = document.getElementById('send-btn');
-        const chatBox = document.getElementById('chat-box');
-        const statusMsg = document.getElementById('status-msg');
-        async function loadDictionary() {
-            try {
-                const response = await fetch('dictionary.txt');
-                if (!response.ok) throw new Error("File not found");
-                const text = await response.text();
-                dictionary = text.split(/\s+/).map(w => w.trim().toLowerCase())
-                                   .filter(w => w.length > 0);
-                wordSet = new Set(dictionary);
-                statusMsg.textContent = `Connected! Loaded ${dictionary.length} words from dictionary.txt`;
-                userInput.disabled = false;
-                sendBtn.disabled = false;
-            } catch (error) {
-                statusMsg.textContent = "Error loading dictionary.txt";
-                console.error(error);
+
+    <div id="input-area">
+        <input id="user-input" placeholder="Type a message..." disabled>
+        <button id="send-btn" disabled>Send</button>
+    </div>
+
+    <div id="controls">
+        <span style="font-size:11px;color:#9299a8" id="connection-count">0 connections</span>
+        <button id="clear-btn">Reset learning</button>
+    </div>
+</div>
+
+<script>
+const PARAMETERS = {
+    LEARNING_RATE: 0.15,
+    DECAY_RATE: 0.0005,
+    RANDOMNESS: 0.15,
+    CONNECTION_LIMIT: 32,
+    MIN_WEIGHT: 0.01,
+    CONTEXT_DEPTH: 3,
+    RESPONSE_LENGTH: 8
+};
+
+let dictionary = [];
+let wordSet = new Set();
+
+let connections = {};
+let frequency = {};
+
+const STORAGE_KEY = "dictionary_ai_memory";
+
+const userInput = document.getElementById("user-input");
+const sendBtn = document.getElementById("send-btn");
+const chatBox = document.getElementById("chat-box");
+const statusMsg = document.getElementById("status-msg");
+const stats = document.getElementById("stats");
+const connectionCount = document.getElementById("connection-count");
+
+function loadMemory() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+
+        if (saved) {
+            connections = saved.connections || {};
+            frequency = saved.frequency || {};
+        }
+    } catch (error) {
+        console.warn("Could not load AI memory:", error);
+    }
+}
+
+function saveMemory() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            connections,
+            frequency
+        }));
+    } catch (error) {
+        console.warn("Could not save AI memory:", error);
+    }
+}
+
+async function loadDictionary() {
+    try {
+        const response = await fetch("dictionary.txt");
+
+        if (!response.ok) throw new Error("Dictionary not found");
+
+        const text = await response.text();
+
+        dictionary = text.split(/\s+/)
+            .map(w => w.trim().toLowerCase())
+            .filter(w => w.length > 0);
+
+        wordSet = new Set(dictionary);
+
+        loadMemory();
+
+        statusMsg.textContent =
+            `Connected! Loaded ${dictionary.length} dictionary words.`;
+
+        userInput.disabled = false;
+        sendBtn.disabled = false;
+
+        updateStats();
+
+    } catch (error) {
+        statusMsg.textContent = "Error loading dictionary.txt";
+        console.error(error);
+    }
+}
+
+function tokenize(text) {
+    return (text.toLowerCase().match(/[\p{L}']+/gu) || [])
+        .filter(word => wordSet.has(word));
+}
+
+function getConnectionCount() {
+    let count = 0;
+
+    for (const word in connections) {
+        count += Object.keys(connections[word]).length;
+    }
+
+    return count;
+}
+
+function updateStats() {
+    stats.textContent =
+        `${dictionary.length} words | ${getConnectionCount()} connections`;
+
+    connectionCount.textContent =
+        `${getConnectionCount()} connections`;
+}
+
+function connectWords(a, b, strength) {
+    if (a === b) return;
+
+    if (!connections[a]) connections[a] = {};
+    if (!connections[b]) connections[b] = {};
+
+    const oldAB = connections[a][b] || 0;
+    const oldBA = connections[b][a] || 0;
+
+    const learning = PARAMETERS.LEARNING_RATE * strength;
+
+    connections[a][b] = Math.min(
+        1,
+        oldAB + learning * (1 - oldAB)
+    );
+
+    connections[b][a] = Math.min(
+        1,
+        oldBA + learning * (1 - oldBA)
+    );
+
+    frequency[a] = (frequency[a] || 0) + 1;
+    frequency[b] = (frequency[b] || 0) + 1;
+
+    trimConnections(a);
+    trimConnections(b);
+}
+
+function trimConnections(word) {
+    const links = connections[word];
+
+    if (!links) return;
+
+    for (const target in links) {
+        links[target] *= (1 - PARAMETERS.DECAY_RATE);
+
+        if (links[target] < PARAMETERS.MIN_WEIGHT) {
+            delete links[target];
+
+            if (connections[target]) {
+                delete connections[target][word];
             }
         }
-        function getRandomWord() {
-            return dictionary[Math.floor(Math.random() * dictionary.length)];
+    }
+
+    const sorted = Object.entries(links)
+        .sort((a, b) => b[1] - a[1]);
+
+    for (const [target] of sorted.slice(PARAMETERS.CONNECTION_LIMIT)) {
+        delete links[target];
+
+        if (connections[target]) {
+            delete connections[target][word];
         }
-		function getBotResponse(userMessage) {
-			if (dictionary.length === 0) return "dictionary empty";
+    }
+}
 
-			const msg = userMessage.toLowerCase().trim();
-			const userWords = msg.match(/\b\w+\b/g) || [];
+function learn(words) {
+    for (let i = 0; i < words.length; i++) {
+        const end = Math.min(
+            words.length,
+            i + PARAMETERS.CONTEXT_DEPTH + 1
+        );
 
-			let responseWords = [];
+        for (let j = i + 1; j < end; j++) {
+            const distance = j - i;
+            const strength = 1 / distance;
 
-			// Put user's words first so it feels like it's listening
-			if (userWords.length > 0) {
-				responseWords.push(...userWords.slice(0, 4));
-			}
-
-			// Add only a few random words from dictionary (short reply)
-			const totalDictWords = 6 + Math.floor(Math.random() * 6); // 6 to 11 words total
-
-			for (let i = 0; i < totalDictWords; i++) {
-				const randomWord = dictionary[Math.floor(Math.random() * dictionary.length)];
-				responseWords.push(randomWord);
-			}
-
-			// Light shuffle
-			for (let i = responseWords.length - 1; i > 3; i--) {
-				const j = Math.floor(Math.random() * (i + 1));
-				[responseWords[i], responseWords[j]] = [responseWords[j], responseWords[i]];
-			}
-
-			let reply = responseWords.join(" ");
-			
-			// Make it look natural
-			reply = reply.charAt(0).toUpperCase() + reply.slice(1);
-			reply += [".", "!", "?", "...", "!!"][Math.floor(Math.random() * 5)];
-
-			return reply;
-		}
-        function appendMessage(sender, text) {
-            const msgDiv = document.createElement('div');
-            msgDiv.classList.add('message', sender.toLowerCase());
-            msgDiv.textContent = text;
-            chatBox.appendChild(msgDiv);
-            chatBox.scrollTop = chatBox.scrollHeight;
+            connectWords(words[i], words[j], strength);
         }
-        function sendMessage() {
-            const text = userInput.value.trim();
-            if (!text) return;
-            appendMessage('User', text);
-            userInput.value = '';
-            setTimeout(() => {
-                const botReply = getBotResponse(text);
-                appendMessage('Bot', botReply);
-            }, 400);
-        }
-        sendBtn.addEventListener('click', sendMessage);
-        userInput.addEventListener('keypress', e => {
-            if (e.key === 'Enter') sendMessage();
-        });
-        loadDictionary();
-    </script>
+    }
+
+    saveMemory();
+    updateStats();
+}
+
+function selectWeighted(options) {
+    if (!options.length) return null;
+
+    const temperature = 1 + PARAMETERS.RANDOMNESS * 5;
+
+    const weighted = options.map(option => ({
+        word: option.word,
+        weight: Math.pow(option.weight, 1 / temperature)
+    }));
+
+    const total = weighted.reduce(
+        (sum, item) => sum + item.weight, 0
+    );
+
+    let random = Math.random() * total;
+
+    for (const item of weighted) {
+        random -= item.weight;
+
+        if (random <= 0) return item.word;
+    }
+
+    return weighted[weighted.length - 1].word;
+}
+
+function getBotResponse(userMessage) {
+    if (!dictionary.length) return "Dictionary empty.";
+
+    const words = tokenize(userMessage);
+
+    if (!words.length) {
+        return "I couldn't recognize any words in my dictionary.";
+    }
+
+    learn(words);
+
+    let result = [];
+    let used = new Set();
+
+    let current = words[words.length - 1];
+
+    for (let i = 0; i < PARAMETERS.RESPONSE_LENGTH; i++) {
+        const links = connections[current] || {};
+
+        const candidates = Object.entries(links)
+            .filter(([word, weight]) =>
+                !used.has(word) &&
+                weight >= PARAMETERS.MIN_WEIGHT
+            )
+            .map(([word, weight]) => ({
+                word,
+                weight
+            }));
+
+        const next = selectWeighted(candidates);
+
+        if (!next) break;
+
+        result.push(next);
+        used.add(next);
+        current = next;
+    }
+
+    if (!result.length) {
+        return `I'm still learning connections for "${current}".`;
+    }
+
+    let reply = result.join(" ");
+
+    return reply.charAt(0).toUpperCase() +
+        reply.slice(1) + ".";
+}
+
+function appendMessage(sender, text) {
+    const msg = document.createElement("div");
+
+    msg.classList.add("message", sender);
+    msg.textContent = text;
+
+    chatBox.appendChild(msg);
+    chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function sendMessage() {
+    const text = userInput.value.trim();
+
+    if (!text) return;
+
+    appendMessage("user", text);
+    userInput.value = "";
+
+    setTimeout(() => {
+        const reply = getBotResponse(text);
+
+        appendMessage("bot", reply);
+    }, 100);
+
+}
+
+sendBtn.addEventListener("click", sendMessage);
+
+userInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") sendMessage();
+});
+
+document.getElementById("clear-btn").addEventListener("click", () => {
+    if (!confirm("Reset all learned connections?")) return;
+
+    connections = {};
+    frequency = {};
+
+    saveMemory();
+    updateStats();
+
+    appendMessage("bot", "My learned connections have been reset.");
+});
+
+loadDictionary();
+</script>
 </body>
 </html>
