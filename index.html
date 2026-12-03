@@ -49,107 +49,89 @@
             <button id="send-btn" disabled>Send</button>
         </div>
     </div>
-<script>
-    let dictionary = [];
-    let wordSet = new Set();
-    let transitions = new Map(); // word -> array of next words
-
-    const userInput = document.getElementById('user-input');
-    const sendBtn = document.getElementById('send-btn');
-    const chatBox = document.getElementById('chat-box');
-    const statusMsg = document.getElementById('status-msg');
-
-    function buildTransitions(words) {
-        const map = new Map();
-        for (let i = 0; i < words.length - 1; i++) {
-            const curr = words[i];
-            const next = words[i + 1];
-            if (!map.has(curr)) map.set(curr, []);
-            map.get(curr).push(next);
+    <script>
+        let dictionary = [];
+        let wordSet = new Set();
+        const userInput = document.getElementById('user-input');
+        const sendBtn = document.getElementById('send-btn');
+        const chatBox = document.getElementById('chat-box');
+        const statusMsg = document.getElementById('status-msg');
+        async function loadDictionary() {
+            try {
+                const response = await fetch('dictionary.txt');
+                if (!response.ok) throw new Error("File not found");
+                const text = await response.text();
+                dictionary = text.split(/\s+/).map(w => w.trim().toLowerCase())
+                                   .filter(w => w.length > 0);
+                wordSet = new Set(dictionary);
+                statusMsg.textContent = `Connected! Loaded ${dictionary.length} words from dictionary.txt`;
+                userInput.disabled = false;
+                sendBtn.disabled = false;
+            } catch (error) {
+                statusMsg.textContent = "Error loading dictionary.txt";
+                console.error(error);
+            }
         }
-        return map;
-    }
-
-    async function loadDictionary() {
-        try {
-            const response = await fetch('dictionary.txt');
-            if (!response.ok) throw new Error("File not found");
-            const text = await response.text();
-
-            // Keep words/apostrophes clean while splitting whitespace
-            dictionary = text
-                .toLowerCase()
-                .split(/\s+/)
-                .map(w => w.replace(/^[^a-z0-9']+|[^a-z0-9']+$/g, ''))
-                .filter(w => w.length > 0);
-
-            wordSet = new Set(dictionary);
-            transitions = buildTransitions(dictionary);
-
-            statusMsg.textContent = `Connected! Loaded ${dictionary.length} words from dictionary.txt`;
-            userInput.disabled = false;
-            sendBtn.disabled = false;
-        } catch (error) {
-            statusMsg.textContent = "Error loading dictionary.txt";
-            console.error(error);
+        function getRandomWord() {
+            return dictionary[Math.floor(Math.random() * dictionary.length)];
         }
-    }
+		function getBotResponse(userMessage) {
+			if (dictionary.length === 0) return "dictionary empty";
 
-    function pickNext(currentWord) {
-        const nextList = transitions.get(currentWord);
-        if (nextList && nextList.length > 0) {
-            return nextList[Math.floor(Math.random() * nextList.length)];
+			const msg = userMessage.toLowerCase().trim();
+			const userWords = msg.match(/\b\w+\b/g) || [];
+
+			let responseWords = [];
+
+			// Put user's words first so it feels like it's listening
+			if (userWords.length > 0) {
+				responseWords.push(...userWords.slice(0, 4));
+			}
+
+			// Add only a few random words from dictionary (short reply)
+			const totalDictWords = 6 + Math.floor(Math.random() * 6); // 6 to 11 words total
+
+			for (let i = 0; i < totalDictWords; i++) {
+				const randomWord = dictionary[Math.floor(Math.random() * dictionary.length)];
+				responseWords.push(randomWord);
+			}
+
+			// Light shuffle
+			for (let i = responseWords.length - 1; i > 3; i--) {
+				const j = Math.floor(Math.random() * (i + 1));
+				[responseWords[i], responseWords[j]] = [responseWords[j], responseWords[i]];
+			}
+
+			let reply = responseWords.join(" ");
+			
+			// Make it look natural
+			reply = reply.charAt(0).toUpperCase() + reply.slice(1);
+			reply += [".", "!", "?", "...", "!!"][Math.floor(Math.random() * 5)];
+
+			return reply;
+		}
+        function appendMessage(sender, text) {
+            const msgDiv = document.createElement('div');
+            msgDiv.classList.add('message', sender.toLowerCase());
+            msgDiv.textContent = text;
+            chatBox.appendChild(msgDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
         }
-        return dictionary[Math.floor(Math.random() * dictionary.length)];
-    }
-
-    function getBotResponse(userMessage) {
-        if (dictionary.length === 0) return "dictionary empty";
-
-        const userWords = (userMessage.toLowerCase().match(/[a-z0-9']+/g) || []);
-        const matchedSeed = userWords.find(w => wordSet.has(w));
-        let current = matchedSeed || dictionary[Math.floor(Math.random() * dictionary.length)];
-
-        const length = 7 + Math.floor(Math.random() * 6); // 7 to 12 words
-        const out = [current];
-
-        for (let i = 1; i < length; i++) {
-            current = pickNext(current);
-            out.push(current);
+        function sendMessage() {
+            const text = userInput.value.trim();
+            if (!text) return;
+            appendMessage('User', text);
+            userInput.value = '';
+            setTimeout(() => {
+                const botReply = getBotResponse(text);
+                appendMessage('Bot', botReply);
+            }, 400);
         }
-
-        let reply = out.join(" ");
-        reply = reply.charAt(0).toUpperCase() + reply.slice(1);
-        const enders = [".", "!", "?", "..."];
-        reply += enders[Math.floor(Math.random() * enders.length)];
-        return reply;
-    }
-
-    function appendMessage(sender, text) {
-        const msgDiv = document.createElement('div');
-        msgDiv.classList.add('message', sender.toLowerCase());
-        msgDiv.textContent = text;
-        chatBox.appendChild(msgDiv);
-        chatBox.scrollTop = chatBox.scrollHeight;
-    }
-
-    function sendMessage() {
-        const text = userInput.value.trim();
-        if (!text) return;
-        appendMessage('User', text);
-        userInput.value = '';
-        setTimeout(() => {
-            const botReply = getBotResponse(text);
-            appendMessage('Bot', botReply);
-        }, 400);
-    }
-
-    sendBtn.addEventListener('click', sendMessage);
-    userInput.addEventListener('keypress', e => {
-        if (e.key === 'Enter') sendMessage();
-    });
-
-    loadDictionary();
-</script>
+        sendBtn.addEventListener('click', sendMessage);
+        userInput.addEventListener('keypress', e => {
+            if (e.key === 'Enter') sendMessage();
+        });
+        loadDictionary();
+    </script>
 </body>
 </html>
